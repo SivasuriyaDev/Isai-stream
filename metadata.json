@@ -1,0 +1,6 @@
+{
+  "name": "IsaiStream",
+  "description": "Personal mobile-first Tamil MP3 music streaming PWA with a Spotify-inspired interface and configurable Isaimini MP3 source.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
