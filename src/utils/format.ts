@@ -1,4 +1,5 @@
 import type { AudioQuality, Track } from '../../lib/types.ts';
+import { apiUrl } from './api.ts';
 
 export function formatDuration(totalSeconds: number): string {
   if (!Number.isFinite(totalSeconds) || totalSeconds < 0) return '0:00';
@@ -41,5 +42,5 @@ export function getStreamUrl(
   if (download) {
     params.set('download', '1');
   }
-  return `/api/isaimini/stream?${params.toString()}`;
+  return apiUrl(`/api/isaimini/stream?${params.toString()}`);
 }

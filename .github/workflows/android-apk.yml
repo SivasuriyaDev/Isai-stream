@@ -1,0 +1,150 @@
+name: Build Android APK
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Backend API Base URL for APK (leave empty to use repository variable or default)'
+        required: false
+        default: ''
+      build_type:
+        description: 'APK build variant'
+        required: true
+        type: choice
+        default: debug
+        options:
+          - debug
+          - release
+          - both
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build IsaiStream Android APK
+    runs-on: ubuntu-latest
+
+    env:
+      DEFAULT_API_BASE_URL: https://ais-pre-4rmph64t25oslhfl3h4lng-874055979058.asia-northeast1.run.app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Build web bundle for Android
+        env:
+          VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.API_BASE_URL || env.DEFAULT_API_BASE_URL }}
+        run: npm run build
+
+      - name: Add and sync Capacitor Android project
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Configure Android manifest, icons, and version
+        env:
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+          ANDROID_VERSION_NAME: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('1.0.{0}', github.run_number) }}
+        run: node scripts/prepare-android.mjs
+
+      - name: Build Debug APK
+        if: ${{ github.event.inputs.build_type != 'release' }}
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Build Release APK (signed if keystore secrets are set)
+        if: ${{ github.event.inputs.build_type == 'release' || github.event.inputs.build_type == 'both' || startsWith(github.ref, 'refs/tags/') }}
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          OUTPUT_APK="app/build/outputs/apk/release/IsaiStream-release.apk"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -f "$UNSIGNED_APK" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release-keystore.jks
+            BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)
+            "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$UNSIGNED_APK" app-aligned.apk
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks release-keystore.jks \
+              --ks-pass "pass:${ANDROID_KEYSTORE_PASSWORD}" \
+              --ks-key-alias "${ANDROID_KEY_ALIAS}" \
+              --key-pass "pass:${ANDROID_KEY_PASSWORD}" \
+              --out "$OUTPUT_APK" \
+              app-aligned.apk
+            rm -f release-keystore.jks app-aligned.apk
+          elif [ -f "$UNSIGNED_APK" ]; then
+            cp "$UNSIGNED_APK" "$OUTPUT_APK"
+          fi
+
+      - name: Collect APK artifacts
+        run: |
+          mkdir -p artifacts
+          if [ -f "android/app/build/outputs/apk/debug/app-debug.apk" ]; then
+            cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/IsaiStream-debug.apk
+          fi
+          if [ -f "android/app/build/outputs/apk/release/IsaiStream-release.apk" ]; then
+            cp android/app/build/outputs/apk/release/IsaiStream-release.apk artifacts/IsaiStream-release.apk
+          fi
+          ls -lh artifacts
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IsaiStream-Android-APK
+          path: artifacts/*.apk
+          if-no-files-found: error
+
+      - name: Auto-publish Latest APK to GitHub Releases
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: IsaiStream Latest Build (v1.0.${{ github.run_number }})
+          files: artifacts/*.apk
+          body: Automatic Android APK build from `${{ github.ref_name }}` (`${{ github.sha }}`).
+          make_latest: true
+
+      - name: Attach APK to GitHub Release (on version tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*.apk
+          generate_release_notes: true

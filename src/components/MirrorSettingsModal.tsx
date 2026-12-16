@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Globe, RefreshCw, X } from 'lucide-react';
 import type { AudioSourceMode } from '../../lib/types.ts';
 import { usePlayerStore } from '../store/usePlayerStore.ts';
+import { apiUrl, getApiBaseUrl, setStoredApiBaseUrl } from '../utils/api.ts';
 
 interface MirrorSettingsModalProps {
   isOpen: boolean;
@@ -55,6 +56,7 @@ export const MirrorSettingsModal: React.FC<MirrorSettingsModalProps> = ({
   const setPreferredQuality = usePlayerStore((s) => s.setPreferredQuality);
 
   const [inputUrl, setInputUrl] = useState(mirrorUrl);
+  const [backendUrl, setBackendUrl] = useState(() => getApiBaseUrl());
   const [selectedMode, setSelectedMode] = useState<AudioSourceMode>(sourceMode);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +68,8 @@ export const MirrorSettingsModal: React.FC<MirrorSettingsModalProps> = ({
     setError(null);
     setSaving(true);
     try {
-      const res = await fetch('/api/isaimini/config', {
+      setStoredApiBaseUrl(backendUrl);
+      const res = await fetch(apiUrl('/api/isaimini/config'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -173,6 +176,20 @@ export const MirrorSettingsModal: React.FC<MirrorSettingsModalProps> = ({
                 </button>
               ))}
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="backend-url-input" className="block text-xs font-semibold text-[#B3B3B3] mb-2">
+              Backend Server URL (APK / Custom Host)
+            </label>
+            <input
+              id="backend-url-input"
+              type="url"
+              value={backendUrl}
+              onChange={(e) => setBackendUrl(e.target.value)}
+              placeholder="Leave empty for same-origin web"
+              className="w-full rounded-lg bg-[#282828] px-3.5 py-2.5 text-sm text-white border border-white/10 focus:outline-none focus:border-[#1DB954]"
+            />
           </div>
 
           <div>

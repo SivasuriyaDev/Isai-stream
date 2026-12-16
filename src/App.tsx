@@ -12,6 +12,7 @@ import { OfflineIndicator } from './components/PWAInstallButton.tsx';
 import { SearchView } from './components/SearchView.tsx';
 import { useAudioEngine } from './hooks/useAudioEngine.ts';
 import { usePlayerStore } from './store/usePlayerStore.ts';
+import { apiUrl } from './utils/api.ts';
 
 export default function App() {
   useAudioEngine();
@@ -35,7 +36,7 @@ export default function App() {
     setHomeLoading(true);
     setHomeError(null);
     try {
-      const res = await fetch('/api/isaimini/home');
+      const res = await fetch(apiUrl('/api/isaimini/home'));
       if (!res.ok) throw new Error('Failed to load Isaimini feed');
       const data = (await res.json()) as HomeData;
       setHomeData(data);
@@ -63,7 +64,7 @@ export default function App() {
       setCollectionLoading(true);
       try {
         const res = await fetch(
-          `/api/isaimini/collection?url=${encodeURIComponent(col.url)}`
+          apiUrl(`/api/isaimini/collection?url=${encodeURIComponent(col.url)}`)
         );
         if (res.ok) {
           const full = (await res.json()) as Collection;
@@ -101,7 +102,7 @@ export default function App() {
     setCollectionLoading(true);
     try {
       const res = await fetch(
-        `/api/isaimini/collection?url=${encodeURIComponent(pseudoUrl)}`
+        apiUrl(`/api/isaimini/collection?url=${encodeURIComponent(pseudoUrl)}`)
       );
       if (res.ok) {
         const full = (await res.json()) as Collection;

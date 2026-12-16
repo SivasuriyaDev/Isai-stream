@@ -6,6 +6,7 @@ import { usePlayerStore } from '../store/usePlayerStore.ts';
 import { ArtworkCover } from './ArtworkCover.tsx';
 import { TrackActionSheet } from './TrackActionSheet.tsx';
 import { TrackRow } from './TrackRow.tsx';
+import { apiUrl } from '../utils/api.ts';
 
 interface SearchViewProps {
   onOpenCollection: (collection: Collection) => void;
@@ -34,7 +35,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/isaimini/search?q=${encodeURIComponent(trimmed)}`);
+        const res = await fetch(
+          apiUrl(`/api/isaimini/search?q=${encodeURIComponent(trimmed)}`)
+        );
         if (res.ok) {
           const data = (await res.json()) as SearchResult;
           setResults(data);
